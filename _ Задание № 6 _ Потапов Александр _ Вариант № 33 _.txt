@@ -1,0 +1,150 @@
+#pragma once
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+
+#define MATRIX_EPSILON 1e-7
+
+typedef struct {
+    double** data;
+    int32_t rows;
+    int32_t cols;
+} Matrix;
+
+Matrix CreateMatrix(int32_t rows, int32_t cols) {
+    Matrix matrix;
+    matrix.rows = rows;
+    matrix.cols = cols;
+    
+    matrix.data = (double**)malloc(rows * sizeof(double*));
+    if (matrix.data == NULL) {
+        fprintf(stderr, "Memory allocation error for matrix rows\n");
+        exit(EXIT_FAILURE);
+    }
+    
+    for (int32_t i = 0; i < rows; i++) {
+        matrix.data[i] = (double*)malloc(cols * sizeof(double));
+        if (matrix.data[i] == NULL) {
+            fprintf(stderr, "Memory allocation error for matrix columns\n");
+            exit(EXIT_FAILURE);
+        }
+    }
+    
+    return matrix;
+}
+
+void FreeMatrix(Matrix matrix) {
+    for (int32_t i = 0; i < matrix.rows; i++) {
+        free(matrix.data[i]);
+    }
+    free(matrix.data);
+}
+
+Matrix ReadMatrixFromFile(const char* filename) {
+    FILE* file = fopen(filename, "r");
+    if (file == NULL) {
+        fprintf(stderr, "Error opening file: %s\n", filename);
+        exit(EXIT_FAILURE);
+    }
+    
+    int32_t rows, cols;
+    if (fscanf(file, "%d %d", &rows, &cols) != 2) {
+        fprintf(stderr, "Error reading matrix dimensions from file\n");
+        fclose(file);
+        exit(EXIT_FAILURE);
+    }
+    
+    if (rows != cols) {
+        fprintf(stderr, "Matrix must be square for skew-symmetry check\n");
+        fclose(file);
+        exit(EXIT_FAILURE);
+    }
+    
+    Matrix matrix = CreateMatrix(rows, cols);
+    
+    for (int32_t i = 0; i < rows; i++) {
+        for (int32_t j = 0; j < cols; j++) {
+            if (fscanf(file, "%lf", &matrix.data[i][j]) != 1) {
+                fprintf(stderr, "Error reading matrix element at [%d][%d]\n", i, j);
+                fclose(file);
+                FreeMatrix(matrix);
+                exit(EXIT_FAILURE);
+            }
+        }
+    }
+    
+    fclose(file);
+    return matrix;
+}
+
+int32_t IsSkewSymmetric(Matrix matrix) {
+    if (matrix.rows != matrix.cols) {
+        return 0;
+    }
+    
+    for (int32_t i = 0; i < matrix.rows; i++) {
+        for (int32_t j = 0; j < matrix.cols; j++) {
+            if (i == j) {
+                if (fabs(matrix.data[i][i]) > MATRIX_EPSILON) {
+                    return 0;
+                }
+            }
+            if (fabs(matrix.data[i][j] + matrix.data[j][i]) > MATRIX_EPSILON) {
+                return 0;
+            }
+        }
+    }
+    
+    return 1;
+}
+
+Matrix CreateDiscrepancyMatrix(Matrix matrix) {
+    Matrix discrepancy = CreateMatrix(matrix.rows, matrix.cols);
+    
+    for (int32_t i = 0; i < matrix.rows; i++) {
+        for (int32_t j = 0; j < matrix.cols; j++) {
+            if (fabs(matrix.data[i][j] + matrix.data[j][i]) <= MATRIX_EPSILON) {
+                discrepancy.data[i][j] = 0.0;
+            } else {
+                discrepancy.data[i][j] = matrix.data[i][j] + matrix.data[j][i];
+            }
+        }
+    }
+    
+    return discrepancy;
+}
+
+void PrintMatrix(Matrix matrix, const char* title) {
+    printf("%s:\n", title);
+    for (int32_t i = 0; i < matrix.rows; i++) {
+        for (int32_t j = 0; j < matrix.cols; j++) {
+            printf("%10.4f ", matrix.data[i][j]);
+        }
+        printf("\n");
+    }
+    printf("\n");
+}
+
+int Task() {
+    const char* input_filename = "matrix.txt";
+    
+    Matrix original_matrix = ReadMatrixFromFile(input_filename);
+    PrintMatrix(original_matrix, "Original Matrix");
+    
+    if (IsSkewSymmetric(original_matrix)) {
+        printf("Matrix is skew-symmetric (antisymmetric)\n\n");
+    } else {
+        printf("Matrix is NOT skew-symmetric\n\n");
+    }
+    
+    Matrix discrepancy_matrix = CreateDiscrepancyMatrix(original_matrix);
+    PrintMatrix(discrepancy_matrix, "Discrepancy Matrix");
+    printf("Note: 0 indicates skew-symmetric elements (a[i][j] = -a[j][i])\n");
+    printf("      Other values show the difference (a[i][j] + a[j][i])\n");
+    
+    FreeMatrix(original_matrix);
+    FreeMatrix(discrepancy_matrix);
+    
+    return 0;
+}
